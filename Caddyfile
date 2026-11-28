@@ -1,0 +1,4 @@
+# HTTPS تلقائي: ضع نطاقك بدل sgm.example.com
+sgm.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
