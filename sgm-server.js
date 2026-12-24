@@ -656,11 +656,13 @@ async function mirrorHandler(req, res) {
       const out = Buffer.from(JSON.stringify({ ok: 1, need, actions: acts.map(q => ({ id: q.id, user: q.user, m: 'POST', p: q.p, body: q.body, ts: q.ts, ip: q.ip })) })), rts = String(Date.now());
       res.writeHead(200, { 'Content-Type': 'application/json', 'X-SGM-Ts': rts, 'X-SGM-Sig': bsig(key, rts, nonce, sha(out)) }); return res.end(out);
     }
-    if (p === '/api/status' && m === 'GET') return send(res, 200, { ok: true, app: 'sgm', mirror: true, users: Object.keys(MR.users).length });
+    if (p === '/api/status' && m === 'GET') return send(res, 200, { ok: true, app: 'sgm', mirror: true, users: Object.keys(MR.users).length, synced: MR.last > 0, ageSec: MR.last ? Math.round((now - MR.last) / 1000) : null });
     if (p === '/api/version' && m === 'GET') return send(res, 200, { build: BUILD });
     const body = m === 'POST' || m === 'PUT' ? await readBody(req) : {}, ip = mip(req);
     if (p === '/api/login' && m === 'POST') {
       const un = norm(body.u).toLowerCase(), k = ip + '|' + un, f = MR.fails.get(k) || { n: 0, until: 0 };
+      if (!MR.last) return send(res, 503, { error: 'The local server has not connected to the cloud yet (nothing received) / الخادم المحلي لم يتصل بالسحابة بعد' });
+      if (!Object.keys(MR.users).length) return send(res, 503, { error: 'No cloud users received: create a cloud code (☁) for the user in the local app / لم يصل أي مستخدم سحابي: أنشئ كود سحابة ☁ للمستخدم في التطبيق المحلي' });
       if (f.until > now) return send(res, 429, { error: 'Too many attempts — wait / محاولات كثيرة، انتظر' });
       const u = MR.users[un], h = u ? hashCode(body.c, u.salt) : hashCode(body.c, '00'.repeat(16)), ok = !!u && teq(h, u.hash);
       if (!ok) { f.n++; if (f.n >= 5) f.until = now + 60000 * Math.min(15, f.n - 4); MR.fails.set(k, f); return send(res, 401, { error: 'Wrong username or code / اسم المستخدم أو الكود خاطئ' }); }
